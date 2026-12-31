@@ -1,0 +1,110 @@
+<main>
+  @if (record(); as r) {
+    <div class="toolbar-row">
+      <h1 class="grow">{{ r.line_name }}</h1>
+      <span class="chip" [class]="r.state">{{ stateLabel(r.state) }}</span>
+      @if (!finished()) { <span class="small muted" role="status">{{ polling() ? 'Actualisation…' : 'Suivi automatique' }}</span> }
+    </div>
+
+    <app-error-panel [error]="r.error" />
+    <app-error-panel [error]="actionError()" />
+    @if (loadError(); as e) {
+      <p class="alert warn small">Dernière actualisation en échec : {{ e.message }}</p>
+    }
+
+    <div class="toolbar-row">
+      @if (!finished()) {
+        <button mat-stroked-button type="button" (click)="cancel()" [disabled]="cancelling() || !r.vcfa_execution_id">
+          {{ cancelling() ? 'Annulation…' : 'Annuler l’exécution' }}</button>
+      }
+      <button mat-button type="button" (click)="load()" [disabled]="polling()">↻ Actualiser</button>
+      <a mat-button [routerLink]="['/executions/run', r.line_id]" [queryParams]="{ from: r.id }">Relancer</a>
+      <a mat-button routerLink="/executions/history">Historique</a>
+    </div>
+
+    <section class="card">
+      <h2>Suivi</h2>
+      <dl>
+        <dt>Type</dt><dd>{{ r.kind === 'workflow' ? 'Workflow' : 'Action' }} – {{ r.target_name }}</dd>
+        <dt>Lancé par</dt><dd>{{ r.started_by }}</dd>
+        <dt>Début</dt><dd>{{ r.started_at | date: 'dd/MM/yyyy HH:mm:ss' }}</dd>
+        @if (r.ended_at) { <dt>Fin</dt><dd>{{ r.ended_at | date: 'dd/MM/yyyy HH:mm:ss' }}</dd> }
+        <dt>Durée</dt><dd>{{ duration(r.started_at, r.ended_at) }}</dd>
+        @if (r.business_state) { <dt>État métier</dt><dd>{{ r.business_state }}</dd> }
+        @if (r.current_item) { <dt>Élément en cours</dt><dd>{{ r.current_item }}</dd> }
+        <dt>Exécution vRO</dt><dd class="mono">{{ r.vcfa_execution_id || '—' }}</dd>
+        <dt>Référence MANDATE</dt><dd class="mono">{{ r.id }}</dd>
+        @if (r.refreshed_at) { <dt>Actualisé</dt><dd>{{ r.refreshed_at | date: 'HH:mm:ss' }}</dd> }
+      </dl>
+      <details class="panel">
+        <summary>Entrées envoyées</summary>
+        <pre class="json">{{ r.inputs | json }}</pre>
+      </details>
+    </section>
+
+    <section class="card">
+      <h2>Sorties</h2>
+      @if (r.outputs?.length) {
+        <table class="data">
+          <thead><tr><th>Nom</th><th>Type</th><th>Valeur</th></tr></thead>
+          <tbody>
+            @for (output of r.outputs; track output.name) {
+              <tr>
+                <td>{{ output.name }}</td>
+                <td class="mono">{{ output.type }}</td>
+                <td class="wrap">
+                  @if (isText(output.value)) { <pre class="value">{{ output.value ?? '—' }}</pre> }
+                  @else { <pre class="json">{{ output.value | json }}</pre> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      } @else {
+        <p class="muted">{{ finished() ? 'Aucune sortie.' : 'Sorties disponibles à la fin de l’exécution.' }}</p>
+      }
+    </section>
+
+    <section class="card">
+      <div class="toolbar-row">
+        <h2 class="grow">Journaux</h2>
+        <label class="small">Niveau
+          <select class="plain" (change)="severity.set($any($event.target).value)">
+            <option value="" [selected]="!severity()">Tous</option>
+            @for (item of severities(); track item) { <option [value]="item" [selected]="item === severity()">{{ item }}</option> }
+          </select>
+        </label>
+      </div>
+      @if (logs().length) {
+        <div class="table-scroll logs">
+          <table class="data">
+            <thead><tr><th>Heure</th><th>Niveau</th><th>Origine</th><th>Message</th></tr></thead>
+            <tbody>
+              @for (log of logs(); track $index) {
+                <tr [class.error-row]="log.severity === 'error'">
+                  <td class="mono">{{ log.time ? (log.time | date: 'HH:mm:ss') : '' }}</td>
+                  <td class="severity">{{ log.severity }}</td>
+                  <td>{{ log.origin }}</td>
+                  <td class="wrap">{{ log.message }}
+                    @if (log.detail) { <pre class="json">{{ log.detail | json }}</pre> }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="muted">Aucun journal pour l’instant.</p>
+      }
+    </section>
+  } @else if (loadError(); as e) {
+    <h1>Exécution</h1>
+    <app-error-panel [error]="e" />
+    @if (e.code === 'not_found') {
+      <p class="muted">Cette exécution n’est plus connue du serveur (redémarrage sans volume persistant ou historique purgé).</p>
+      <p><button mat-button type="button" (click)="forget()">Retirer de mon historique</button>
+        <a routerLink="/executions/history">Retour à l’historique</a></p>
+    }
+  } @else {
+    <p role="status">Chargement de l’exécution…</p>
+  }
+</main>

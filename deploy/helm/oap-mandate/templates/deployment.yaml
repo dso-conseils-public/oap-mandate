@@ -1,0 +1,173 @@
+{{- $persistent := not (empty .Values.persistence.existingClaim) -}}
+{{- $useConfigMap := include "mandate.useConfigMap" . -}}
+{{- $secretName := include "mandate.secretName" . -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mandate.fullname" . }}
+  labels:
+    {{- include "mandate.labels" . | nindent 4 }}
+    {{- if $persistent }}
+    # Arret pendant la sauvegarde pre-delete du volume (dso-volume-backup).
+    dso.fr/backup-quiesce: "true"
+    {{- end }}
+spec:
+  # Une seule réplique : sessions administrateur en mémoire et stockage fichier non partagé.
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: {{ ternary "Recreate" "RollingUpdate" $persistent }}
+  selector:
+    matchLabels:
+      {{- include "mandate.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "mandate.selector" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/configuration: {{ .Values.configuration | sha256sum }}
+        checksum/settings: {{ include "mandate.settings" . | sha256sum }}
+        checksum/secret: {{ include "mandate.secretData" . | sha256sum }}
+        {{- with .Values.secret.revision }}
+        mandate.dso-conseils.fr/secret-revision: {{ . | toString | quote }}
+        {{- end }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: oap-mandate
+          image: {{ include "mandate.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 3000
+              protocol: TCP
+          # Réglages : config/settings.yaml (image) + ConfigMap <release>-settings. Les variables ci-dessous
+          # sont celles référencées par ${...} dans config/settings.yaml (secrets et URL VCFA).
+          env:
+            - name: MANDATE_DEPLOYMENT_MODE
+              value: {{ .Values.mode | quote }}
+            {{- if eq .Values.mode "mock" }}
+            - name: MANDATE_LOCKED_MOCK_URL
+              value: {{ include "mandate.mockUrl" . | quote }}
+            {{- end }}
+            - name: MANDATE_VCFA_URL
+              value: {{ ternary (include "mandate.mockUrl" .) .Values.vcfa.url (eq .Values.mode "mock") | quote }}
+            {{- if .Values.vcfa.caSecret.name }}
+            - name: REQUESTS_CA_BUNDLE
+              value: {{ printf "/etc/oap-mandate-ca/%s" .Values.vcfa.caSecret.key | quote }}
+            {{- end }}
+            {{- range $variable, $key := dict "MANDATE_ADMIN_USERNAME" "admin-username" "MANDATE_ADMIN_PASSWORD" "admin-password" "MANDATE_ADMIN_PASSWORD_HASH" "admin-password-hash" "MANDATE_VCFA_REFRESH_TOKEN" "vcfa-refresh-token" "MANDATE_SESSION_SECRET" "session-secret" }}
+            - name: {{ $variable }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ $key }}
+                  optional: true
+            {{- end }}
+            {{- with .Values.extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          {{- with .Values.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: settings
+              # Répertoire de travail de l'image (Dockerfile : WORKDIR /srv/oap-mandate).
+              mountPath: /srv/oap-mandate/config/settings.override.yaml
+              subPath: settings.override.yaml
+              readOnly: true
+            {{- if $useConfigMap }}
+            - name: configuration
+              mountPath: /etc/oap-mandate
+              readOnly: true
+            {{- end }}
+            {{- if $persistent }}
+            - name: data
+              mountPath: {{ .Values.persistence.mountPath }}
+              {{- with .Values.persistence.subPath }}
+              subPath: {{ . }}
+              {{- end }}
+            {{- end }}
+            {{- if .Values.vcfa.caSecret.name }}
+            - name: vcfa-ca
+              mountPath: /etc/oap-mandate-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: settings
+          configMap:
+            name: {{ include "mandate.settingsName" . }}
+        {{- if $useConfigMap }}
+        - name: configuration
+          configMap:
+            name: {{ include "mandate.configMapName" . }}
+            optional: true
+        {{- end }}
+        {{- if $persistent }}
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Values.persistence.existingClaim }}
+        {{- end }}
+        {{- if .Values.vcfa.caSecret.name }}
+        - name: vcfa-ca
+          secret:
+            secretName: {{ .Values.vcfa.caSecret.name }}
+            defaultMode: 0444
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

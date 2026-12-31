@@ -1,0 +1,47 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+mat-toolbar {
+  --mat-toolbar-container-background-color: #1c1c1e;
+  --mat-toolbar-container-text-color: #fff;
+  --mat-button-text-label-text-color: #fff;
+  border-bottom: 4px solid var(--oap-accent);
+  gap: .5rem;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 12%);
+}
+
+.spacer { flex: 1; }
+.title { font-weight: 700; letter-spacing: .04em; }
+.brand-logo { width: 112px; height: 54px; object-fit: cover; background: #fff; border-radius: 6px; flex: none; }
+:host-context(html[data-theme='dark']) .brand-logo { background: transparent; filter: invert(1); }
+.user { display: inline-flex; align-items: center; gap: .4rem; }
+.user svg { vertical-align: middle; opacity: .8; }
+.user svg.admin { color: var(--oap-accent); opacity: 1; }
+.user-name { margin-left: .35rem; }
+.menu-info { font-size: .85rem; }
+
+.workspace { display: flex; flex: 1; min-width: 0; min-height: 0; }
+.sidebar { box-sizing: border-box; display: flex; flex-direction: column; flex: 0 0 14rem; padding: 1rem .75rem; overflow-y: auto; background: var(--oap-surface); border-right: 1px solid var(--oap-border); }
+.sidebar[hidden] { display: none; }
+.sidebar a { display: block; margin-left: .65rem; padding: .5rem .65rem; border-left: 2px solid var(--oap-border); border-radius: 6px; color: var(--oap-text); text-decoration: none; }
+.sidebar a:hover, .sidebar a.active { background: var(--oap-accent-soft); color: var(--oap-accent); }
+.sidebar a:focus-visible, .menu-group summary:focus-visible { outline: 2px solid var(--oap-accent); }
+.menu-group summary { padding: .5rem .65rem; cursor: pointer; font-weight: 600; }
+.admin-menu { margin-top: 1rem; padding-top: .5rem; border-top: 1px solid var(--oap-border); }
+.version { margin: auto .65rem 0; padding-top: 1rem; color: var(--oap-muted); font-size: .75rem; }
+.page-content { display: flex; flex: 1; flex-direction: column; min-width: 0; overflow-y: auto; }
+.banner { margin: 1rem 1.5rem 0; }
+footer { margin-top: auto; padding: .9rem 1.5rem; border-top: 1px solid var(--oap-border); color: var(--oap-muted); background: var(--oap-surface); font-size: .875rem; text-align: center; }
+
+@media (max-width: 800px) {
+  :host { height: auto; min-height: 100vh; }
+  mat-toolbar { height: auto; min-height: 64px; flex-wrap: wrap; }
+  .workspace { flex-direction: column; }
+  .sidebar { flex-basis: auto; overflow-y: visible; border-right: 0; border-bottom: 1px solid var(--oap-border); }
+  .page-content { overflow-y: visible; }
+  .user-name { display: none; }
+}

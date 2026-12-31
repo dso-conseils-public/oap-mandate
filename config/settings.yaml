@@ -1,0 +1,67 @@
+# Réglages d'OAP-MANDATE : valeurs par défaut, livrées avec l'application (dépôt et image).
+#
+# Chargement au démarrage, identique en local et sous Kubernetes :
+#   1. ce fichier ;
+#   2. config/settings.override.yaml s'il existe, fusionné par-dessus (mêmes clés, seules les valeurs à
+#      changer) : écrit à la main en local, généré par Helm depuis le bloc « settings » des values ;
+#   3. ${NOM} est remplacé par la variable d'environnement NOM (vide si absente). Réservé aux secrets et aux
+#      valeurs propres à l'environnement ; sous Kubernetes, ces variables viennent du Secret et des values.
+# Une clé inconnue ou une valeur du mauvais type bloque le démarrage avec un message explicite.
+# Toute modification demande un redémarrage. Détail des clés : docs/configuration.md.
+
+vcfa:
+  # URL de l'instance VCFA (https:// ajouté si absent).
+  url: ${MANDATE_VCFA_URL}
+  # Organisation utilisée pour obtenir le bearer token.
+  org: ""
+  # Refresh token VCFA (API token). Secret.
+  refresh_token: ${MANDATE_VCFA_REFRESH_TOKEN}
+  # false : certificat non vérifié. true : vérification (magasin du système ou REQUESTS_CA_BUNDLE).
+  verify_tls: false
+  api_path: /vco/api
+  # {org} est remplacé par vcfa.org. Organisation provider : /oauth/provider/token.
+  token_path: /oauth/tenant/{org}/token
+  # Délais en secondes. Les actions sont exécutées en synchrone : augmenter read_timeout pour les actions longues.
+  connect_timeout: 10
+  read_timeout: 60
+  # Clé de la liste dans une valeur Properties vRO (property ou properties selon l'instance).
+  properties_key: property
+
+admin:
+  # Administration active si username et un mot de passe (ou hash) sont renseignés ; sinon mode anonyme seul.
+  username: ${MANDATE_ADMIN_USERNAME}
+  # Hash bcrypt (python -m instance.core.hash_password), prioritaire sur le mot de passe en clair. Secrets.
+  password_hash: ${MANDATE_ADMIN_PASSWORD_HASH}
+  password: ${MANDATE_ADMIN_PASSWORD}
+
+session:
+  # Durée de la session administrateur.
+  minutes: 60
+  # Clé de signature du cookie ; vide : clé aléatoire à chaque démarrage. Secret.
+  secret: ${MANDATE_SESSION_SECRET}
+  # Cookie « Secure » (HTTPS requis côté navigateur, sauf http://localhost). false pour un accès HTTP.
+  cookie_secure: true
+
+storage:
+  # Répertoire persistant (mode volume). Vide : mode mémoire. Chemin relatif : par rapport à la racine du projet.
+  data_dir: ""
+  # Fichier initial des lignes d'exécution (sous Kubernetes : monté depuis la ConfigMap, renseigné par le chart).
+  config_file: ""
+  # Nom et clé utilisés par l'export « Manifeste ConfigMap » (renseignés par le chart sous Kubernetes).
+  configmap_name: oap-mandate-config
+  configmap_key: mandate.yaml
+
+executions:
+  # Nombre d'exécutions conservées dans l'historique.
+  history_max: 200
+  # Intervalle minimal (secondes) entre deux interrogations de VCFA pour une même exécution.
+  poll_min_seconds: 2
+
+server:
+  # Adresse et port d'écoute (fixés par le chart sous Kubernetes).
+  host: 0.0.0.0
+  port: 3000
+  # DEBUG trace tous les appels VCFA dans le journal.
+  log_level: INFO
+  # Proxys dont les en-têtes X-Forwarded-* sont acceptés.
+  forwarded_allow_ips: "*"

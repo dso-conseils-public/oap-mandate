@@ -1,0 +1,14 @@
+apiVersion: v2
+name: oap-mandate
+description: OAP-MANDATE - exécution encadrée de workflows et d'actions vRO (VCFA) sans base de données
+type: application
+version: 0.3.0
+appVersion: "0.3.0"
+kubeVersion: ">=1.25.0-0"
+keywords:
+  - vro
+  - vcfa
+  - workflows
+  - rbac
+maintainers:
+  - name: DSO Conseils

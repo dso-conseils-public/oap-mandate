@@ -1,0 +1,64 @@
+<header>
+  <mat-toolbar>
+    <button mat-button type="button" (click)="toggleMenu()" [attr.aria-expanded]="menuOpen()"
+      aria-controls="main-navigation" aria-label="Afficher ou masquer le menu">☰ Menu</button>
+    <img class="brand-logo" src="logo.svg" alt="DSO Conseils">
+    <span class="title">OAP-MANDATE</span>
+    <span class="spacer"></span>
+    <button mat-button type="button" (click)="theme.toggle()" aria-label="Changer le thème">
+      {{ theme.theme() === 'light' ? 'Mode sombre' : 'Mode clair' }}
+    </button>
+    <button mat-button type="button" class="user" [matMenuTriggerFor]="userMenu"
+      [attr.aria-label]="'Utilisateur : ' + userLabel()">
+      <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" [class.admin]="session.isAdmin()">
+        <circle cx="12" cy="8" r="4.2" fill="currentColor" />
+        <path d="M3.5 21c.6-4.6 4.1-7.4 8.5-7.4s7.9 2.8 8.5 7.4z" fill="currentColor" />
+      </svg>
+      <span class="user-name">{{ userLabel() }}</span>
+    </button>
+    <mat-menu #userMenu="matMenu" xPosition="before">
+      <div class="menu-info" mat-menu-item disabled>
+        {{ session.isAdmin() ? 'Administrateur : ' + session.info().username : 'Mode anonyme (exécution seule)' }}
+      </div>
+      @if (session.isAdmin()) {
+        <button mat-menu-item type="button" (click)="logout()">Revenir en mode anonyme</button>
+      } @else if (session.info().admin_enabled) {
+        <button mat-menu-item type="button" (click)="login()">Passer en mode administrateur…</button>
+      } @else {
+        <div mat-menu-item disabled class="menu-info">Aucun compte administrateur configuré</div>
+      }
+    </mat-menu>
+  </mat-toolbar>
+</header>
+
+<div class="workspace">
+  <nav id="main-navigation" class="sidebar" aria-label="Navigation principale" [hidden]="!menuOpen()">
+    <details class="menu-group" open>
+      <summary>Exécutions</summary>
+      <a routerLink="/executions/workflows" routerLinkActive="active" ariaCurrentWhenActive="page">Workflows</a>
+      <a routerLink="/executions/actions" routerLinkActive="active" ariaCurrentWhenActive="page">Actions</a>
+      <a routerLink="/executions/history" routerLinkActive="active" ariaCurrentWhenActive="page">Historique</a>
+    </details>
+    @if (session.isAdmin()) {
+      <details class="menu-group admin-menu" open>
+        <summary>Administration</summary>
+        <a routerLink="/admin/vcfa" routerLinkActive="active" ariaCurrentWhenActive="page">Connexion VCFA</a>
+        <a routerLink="/admin/lines" routerLinkActive="active" ariaCurrentWhenActive="page">Lignes d’exécution</a>
+        <a routerLink="/admin/configuration" routerLinkActive="active" ariaCurrentWhenActive="page">Configuration</a>
+        <a routerLink="/admin/diagnostics" routerLinkActive="active" ariaCurrentWhenActive="page">Diagnostic</a>
+      </details>
+    }
+    <p class="version">v{{ session.info().application.version }} · stockage {{ storageLabel() }}</p>
+  </nav>
+  <div class="page-content">
+    @if (session.error(); as error) {
+      <div class="banner"><app-error-panel [error]="error" /></div>
+    }
+    @if (!session.info().vcfa_configured && session.loaded() && !session.error()) {
+      <p class="alert warn banner" role="status">Connexion VCFA non configurée : les exécutions échoueront tant que
+        l’URL, l’organisation et le jeton de renouvellement ne sont pas définis.</p>
+    }
+    <router-outlet />
+    <footer>Copyright &copy; DSO Conseils 2024</footer>
+  </div>
+</div>

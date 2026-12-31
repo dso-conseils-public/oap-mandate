@@ -1,0 +1,137 @@
+# Valeurs par défaut du chart OAP-MANDATE.
+# Installation minimale : Deployment (1 pod), Service, ConfigMap des réglages, Secret (si des identifiants
+# sont fournis) et ConfigMap des lignes d'exécution. Voir docs/helm.md.
+
+image:
+  # Image publiée par le workflow GitHub (.github/workflows/publish.yaml) ; autre registre possible.
+  repository: ghcr.io/dso-conseils-public/oap-mandate
+  # Par défaut : latest (poussée par le workflow à chaque tag vX.Y.Z). Builds de main : sha-<commit>.
+  tag: "latest"
+  # Prioritaire sur tag si renseigné (sha256:...).
+  digest: ""
+  pullPolicy: IfNotPresent
+
+# Package GHCR privé : Secret docker-registry (jeton read:packages), ex. [{name: ghcr-read}].
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+# En mode mock, Mandate utilise exactement la même URL VCFA qu'OAP (OAP_LOCKED_MOCK_URL) :
+# http://<oapRelease>-mock:8080. La release Mandate doit donc être dans le namespace de la release OAP.
+mode: real
+mock:
+  oapRelease: ""
+
+# Connexion VCFA. L'URL est transmise au pod par la variable MANDATE_VCFA_URL (référencée par
+# config/settings.yaml) ; le refresh token est dans le Secret (clé vcfa-refresh-token).
+# Organisation, TLS, chemins et délais : bloc « settings » ci-dessous (settings.vcfa.*).
+vcfa:
+  # URL de l'instance VCFA, ex. https://vcfa.example.com
+  url: ""
+  # Autorité de certification interne (Secret existant), montée et déclarée dans REQUESTS_CA_BUNDLE
+  # (avec settings.vcfa.verify_tls: true).
+  caSecret:
+    name: ""
+    key: ca.crt
+
+# Réglages de l'application : surcharge de config/settings.yaml (valeurs par défaut livrées dans l'image).
+# Mêmes clés que ce fichier, seules les valeurs à changer. Rendu dans la ConfigMap <release>-settings, montée
+# en config/settings.override.yaml. Une clé inconnue bloque le démarrage du pod (message dans kubectl logs).
+# Fixés par le chart (ignorés ici) : server.host, server.port, storage.data_dir, storage.config_file,
+# storage.configmap_name, storage.configmap_key.
+settings: {}
+#  vcfa:
+#    org: mon-organisation            # obligatoire pour obtenir le bearer token
+#    verify_tls: false
+#    api_path: /vco/api
+#    token_path: /oauth/tenant/{org}/token
+#    connect_timeout: 10
+#    read_timeout: 60
+#    properties_key: property
+#  session:
+#    minutes: 60
+#    cookie_secure: true              # false pour un accès HTTP sans TLS
+#  executions:
+#    history_max: 200
+#    poll_min_seconds: 2
+#  server:
+#    log_level: INFO
+#    forwarded_allow_ips: "*"
+
+# Secret Kubernetes : compte administrateur et refresh token VCFA.
+# Sans compte administrateur, l'application fonctionne en mode anonyme (exécution seule,
+# page d'administration inaccessible).
+secret:
+  # Nom d'un Secret existant (recommandé en production). Clés reconnues, toutes facultatives :
+  # admin-username, admin-password, admin-password-hash, vcfa-refresh-token, session-secret.
+  existingSecret: ""
+  # Si existingSecret est vide : le chart crée le Secret <release> avec les valeurs ci-dessous
+  # (uniquement si au moins une valeur est renseignée).
+  create: true
+  adminUsername: ""
+  # Mot de passe en clair OU hash bcrypt (python -m instance.core.hash_password). Le hash est prioritaire.
+  adminPassword: ""
+  adminPasswordHash: ""
+  vcfaRefreshToken: ""
+  # Clé de signature du cookie de session ; aléatoire à chaque démarrage si vide.
+  sessionSecret: ""
+  # Révision d'un Secret existant géré hors Helm (ex. sa resourceVersion) : le pod ne lit le Secret qu'à son
+  # démarrage ; un changement de cette valeur provoque le redémarrage (rotation du refresh token VCFA).
+  revision: ""
+
+# Contenu du fichier de configuration (lignes d'exécution), à fournir avec :
+#   --set-file configuration=./mandate.yaml
+# Ce fichier est produit par la page Administration > Configuration (export « Fichier de configuration »).
+configuration: ""
+
+configMap:
+  # Crée la ConfigMap <release>-config à partir de « configuration ».
+  # Sans volume persistant : toujours créée (éventuellement vide).
+  # Avec volume persistant : créée seulement si « configuration » est fourni (amorçage d'un volume vide).
+  create: true
+  # ConfigMap existante gérée hors Helm (ex. manifeste exporté depuis l'application puis kubectl apply).
+  # Si renseignée, aucune ConfigMap n'est créée par le chart.
+  existingConfigMap: ""
+  key: mandate.yaml
+
+# Volume persistant (facultatif) : configuration, historique et journaux sont écrits dans le volume.
+# La ConfigMap devient facultative : elle ne sert qu'à amorcer un volume vide.
+persistence:
+  # Nom d'un PersistentVolumeClaim existant (ReadWriteOnce suffit : un seul pod).
+  existingClaim: ""
+  mountPath: /data
+  subPath: ""
+
+# Variables d'environnement supplémentaires (ex. HTTPS_PROXY, NO_PROXY).
+extraEnv: []
+#  - name: HTTPS_PROXY
+#    value: http://proxy.example.com:3128
+
+service:
+  type: ClusterIP
+  port: 3000
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: ""
+  host: ""
+  path: /
+  pathType: Prefix
+  annotations: {}
+  tls:
+    # Secret TLS du certificat de l'hôte. Vide : pas de section tls (TLS terminé en amont ou HTTP).
+    secretName: ""
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+podAnnotations: {}
+podLabels: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

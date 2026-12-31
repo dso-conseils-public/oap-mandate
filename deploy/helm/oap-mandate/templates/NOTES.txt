@@ -1,0 +1,49 @@
+OAP-MANDATE {{ .Chart.AppVersion }} déployé dans le namespace {{ .Release.Namespace }}.
+
+Accès :
+{{- if .Values.ingress.enabled }}
+  {{ ternary "https" "http" (not (empty .Values.ingress.tls.secretName)) }}://{{ .Values.ingress.host }}/app/
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "mandate.fullname" . }} 3000:{{ .Values.service.port }}
+  puis ouvrir http://localhost:3000/app/
+{{- end }}
+
+Stockage : {{ if .Values.persistence.existingClaim }}volume persistant (PVC {{ .Values.persistence.existingClaim }}, {{ .Values.persistence.mountPath }}) : configuration, historique et journaux conservés.{{ else }}mémoire : les modifications faites dans l'application sont perdues au redémarrage du pod.
+  Exporter la configuration (Administration > Configuration) puis la fournir avec
+  helm upgrade ... --set-file configuration=mandate.yaml{{ end }}
+Réglages : config/settings.yaml de l'image, surchargé par la ConfigMap {{ include "mandate.settingsName" . }} (bloc settings des values).
+{{- if include "mandate.useConfigMap" . }}
+Configuration initiale : ConfigMap {{ include "mandate.configMapName" . }} (clé {{ .Values.configMap.key }}).
+{{- end }}
+{{- if eq .Values.mode "mock" }}
+
+Mode mock : VCFA = mock de la release OAP « {{ .Values.mock.oapRelease }} » ({{ include "mandate.mockUrl" . }}, mêmes chemins qu'un vRO réel).
+Si OAP n'est pas installé en mode mock dans le namespace {{ .Release.Namespace }}, les appels VCFA échouent (vcfa_unreachable).
+{{- end }}
+
+{{- if not (or .Values.secret.existingSecret (include "mandate.createSecret" .)) }}
+
+ATTENTION : aucun Secret fourni. L'application fonctionne en mode anonyme (exécution seule) et
+VCFA n'est pas joignable sans refresh token. Pour activer l'administration :
+  kubectl -n {{ .Release.Namespace }} create secret generic {{ include "mandate.secretName" . }} \
+    --from-literal=admin-username=admin \
+    --from-literal=admin-password-hash='<hash bcrypt>' \
+    --from-literal=vcfa-refresh-token='<refresh token>'
+  kubectl -n {{ .Release.Namespace }} rollout restart deployment/{{ include "mandate.fullname" . }}
+{{- else if not (or .Values.secret.existingSecret .Values.secret.adminUsername) }}
+
+ATTENTION : Secret sans compte administrateur : l'application fonctionne en mode anonyme (exécution seule).
+{{- end }}
+{{- if and (ne .Values.mode "mock") (not (or .Values.vcfa.url (dig "vcfa" "url" "" (default (dict) .Values.settings)))) }}
+
+ATTENTION : vcfa.url n'est pas renseigné : les exécutions échoueront (code vcfa_not_configured).
+{{- end }}
+{{- if and (ne .Values.mode "mock") (not (dig "vcfa" "org" "" (default (dict) .Values.settings))) }}
+
+ATTENTION : settings.vcfa.org n'est pas renseigné : le bearer token VCFA ne pourra pas être obtenu.
+{{- end }}
+{{- if and .Values.ingress.enabled (not .Values.ingress.tls.secretName) (dig "session" "cookie_secure" true (default (dict) .Values.settings)) }}
+
+ATTENTION : ingress sans section TLS et session.cookie_secure à true : la connexion administrateur
+ne fonctionnera que si le TLS est terminé en amont (navigateur en HTTPS). Sinon : --set settings.session.cookie_secure=false
+{{- end }}

@@ -1,0 +1,67 @@
+<main>
+  @if (loading()) {
+    <p role="status">Chargement de la ligne d’exécution…</p>
+  } @else if (loadError()) {
+    <h1>Exécution</h1>
+    <app-error-panel [error]="loadError()" />
+    <p><a routerLink="/executions/workflows">Retour aux workflows</a></p>
+  } @else if (line(); as l) {
+    <div class="toolbar-row">
+      <h1 class="grow">{{ l.name }}</h1>
+      <span class="chip">{{ l.kind === 'workflow' ? 'Workflow' : 'Action' }}</span>
+      @if (!l.enabled) { <span class="chip warn">Désactivée</span> }
+    </div>
+    @if (l.description) { <p class="lead">{{ l.description }}</p> }
+    <p class="muted small target">
+      vRO : {{ l.target_path ? l.target_path + ' / ' : '' }}{{ l.target_name }} <span class="mono">{{ l.target_id }}</span>
+      @if (session.isAdmin()) { · <a [routerLink]="['/admin/lines', l.id]">Configurer cette ligne</a> }
+    </p>
+
+    <form class="card" (submit)="$event.preventDefault(); submit()" novalidate>
+      <h2>Entrées</h2>
+      @if (from()) {
+        <p class="muted small" role="status">
+          {{ prefillFailed() ? 'Impossible de reprendre les valeurs de l’exécution précédente.'
+            : 'Valeurs reprises de l’exécution précédente ; les secrets et pièces jointes sont à ressaisir.' }}
+        </p>
+      }
+      @for (group of groups(); track group.name) {
+        <fieldset>
+          @if (group.name) { <legend>{{ group.name }}</legend> }
+          @for (field of group.fields; track field.name) {
+            <div class="field" [class.invalid]="fieldErrors()[field.name]">
+              <label [for]="'in-' + field.name" [class.required]="field.required">
+                {{ field.label || field.name }} <small class="mono">{{ field.type }}</small>
+              </label>
+              @if (field.description) { <small>{{ field.description }}</small> }
+              <app-value-editor [inputId]="'in-' + field.name" [type]="typeOf(field)"
+                [value]="values()[field.name]" (valueChange)="setValue(field.name, $event)"
+                [options]="options()[field.name] ?? null"
+                (search)="loadOptions(field, $event)" (reload)="loadOptions(field)" />
+              @if (fieldErrors()[field.name]; as message) { <span class="field-error">{{ message }}</span> }
+            </div>
+          }
+        </fieldset>
+      } @empty {
+        <p class="muted">Aucune entrée à renseigner.</p>
+      }
+      <app-error-panel [error]="error()" />
+      <div class="toolbar-row">
+        <button mat-flat-button type="submit" [disabled]="busy()">{{ busy() ? 'Démarrage…' : 'Exécuter' }}</button>
+        <button mat-button type="button" (click)="reset()" [disabled]="busy()">Réinitialiser</button>
+      </div>
+    </form>
+
+    @if (l.outputs.length) {
+      <section class="card">
+        <h2>Sorties attendues</h2>
+        <ul class="small">
+          @for (output of l.outputs; track output.name) {
+            <li>{{ output.label || output.name }} <span class="mono muted">{{ output.type }}</span>
+              @if (output.description) { – {{ output.description }} }</li>
+          }
+        </ul>
+      </section>
+    }
+  }
+</main>

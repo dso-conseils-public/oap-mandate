@@ -1,0 +1,17 @@
+{{- if include "mandate.createConfigMap" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mandate.configMapName" . }}
+  labels:
+    {{- include "mandate.labels" . | nindent 4 }}
+data:
+  {{ .Values.configMap.key }}: |
+    {{- if .Values.configuration }}
+    {{- .Values.configuration | trimPrefix "\ufeff" | nindent 4 }}
+    {{- else }}
+    # Aucune ligne d'exécution : configurer depuis Administration > Lignes d'exécution,
+    # puis exporter la configuration et la fournir avec --set-file configuration=mandate.yaml
+    lines: []
+    {{- end }}
+{{- end }}

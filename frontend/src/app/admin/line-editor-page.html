@@ -1,0 +1,278 @@
+<main>
+  <div class="toolbar-row">
+    <h1 class="grow">{{ isNew() ? 'Nouvelle ligne d’exécution' : 'Ligne : ' + (line()?.name ?? '') }}</h1>
+    <a routerLink="/admin/lines">← Lignes d’exécution</a>
+  </div>
+  <app-error-panel [error]="loadError()" />
+  @if (loading()) { <p role="status">Chargement…</p> }
+
+  @if (picking()) {
+    <section class="card">
+      <h2>1. Cible vRO</h2>
+      <div class="toolbar-row">
+        <label class="check"><input type="radio" name="kind" [checked]="targetKind() === 'workflow'"
+          (change)="setKind('workflow')" [disabled]="!isNew()"> Workflow</label>
+        <label class="check"><input type="radio" name="kind" [checked]="targetKind() === 'action'"
+          (change)="setKind('action')" [disabled]="!isNew()"> Action</label>
+      </div>
+      <div class="tabs" role="tablist" aria-label="Mode de recherche">
+        <button type="button" role="tab" [attr.aria-selected]="mode() === 'id'" (click)="setMode('id')">Par identifiant</button>
+        <button type="button" role="tab" [attr.aria-selected]="mode() === 'search'" (click)="setMode('search')">Recherche par nom</button>
+        @if (targetKind() === 'workflow') {
+          <button type="button" role="tab" [attr.aria-selected]="mode() === 'tree'" (click)="setMode('tree')">Catégories</button>
+        }
+      </div>
+
+      @switch (mode()) {
+        @case ('id') {
+          <form class="toolbar-row" (submit)="$event.preventDefault(); choose(reference())">
+            <input class="plain grow mono" [value]="reference()" (input)="reference.set($any($event.target).value)"
+              [placeholder]="targetKind() === 'workflow' ? 'UUID du workflow' : 'UUID de l’action ou module/nomAction'"
+              aria-label="Identifiant">
+            <button mat-flat-button type="submit" [disabled]="introspecting() || !reference().trim()">Analyser</button>
+          </form>
+        }
+        @case ('search') {
+          <form class="toolbar-row" (submit)="$event.preventDefault(); search()">
+            <input class="plain grow" type="search" [value]="query()" (input)="query.set($any($event.target).value)"
+              placeholder="Nom (contient)" aria-label="Nom recherché">
+            @if (targetKind() === 'action' && actions(); as found) {
+              <select class="plain module" (change)="module.set($any($event.target).value); search()" aria-label="Module">
+                <option value="" [selected]="!module()">Tous les modules</option>
+                @for (name of found.modules; track name) { <option [value]="name" [selected]="name === module()">{{ name }}</option> }
+              </select>
+            }
+            <button mat-flat-button type="submit" [disabled]="searching()">Rechercher</button>
+            @if (targetKind() === 'action') {
+              <button mat-button type="button" (click)="search(true)" [disabled]="searching()">↻ Recharger depuis vRO</button>
+            }
+          </form>
+          @if (targetKind() === 'workflow' && workflows(); as items) {
+            <div class="table-scroll">
+              <table class="data">
+                <thead><tr><th>Nom</th><th>Catégorie</th><th>Identifiant</th><th></th></tr></thead>
+                <tbody>
+                  @for (item of items; track item.id) {
+                    <tr><td class="wrap">{{ item.name }}<div class="small muted">{{ item.description }}</div></td>
+                      <td class="small">{{ item.category }}</td><td class="mono small wrap">{{ item.id }}</td>
+                      <td><button mat-button type="button" (click)="choose(item.id)" [disabled]="introspecting()">Choisir</button></td></tr>
+                  } @empty { <tr><td colspan="4" class="muted">Aucun workflow trouvé.</td></tr> }
+                </tbody>
+              </table>
+            </div>
+          }
+          @if (targetKind() === 'action' && actions(); as found) {
+            <p class="small muted">{{ found.total }} action(s){{ found.total > found.items.length ? ', ' + found.items.length + ' affichées' : '' }}</p>
+            <div class="table-scroll">
+              <table class="data">
+                <thead><tr><th>Action</th><th>Description</th><th></th></tr></thead>
+                <tbody>
+                  @for (item of found.items; track item.id) {
+                    <tr><td class="mono small wrap">{{ item.fqn }}</td><td class="small wrap">{{ item.description }}</td>
+                      <td><button mat-button type="button" (click)="choose(item.id)" [disabled]="introspecting()">Choisir</button></td></tr>
+                  } @empty { <tr><td colspan="3" class="muted">Aucune action trouvée.</td></tr> }
+                </tbody>
+              </table>
+            </div>
+          }
+        }
+        @case ('tree') {
+          <nav class="toolbar-row small" aria-label="Chemin de catégories">
+            <button type="button" class="link" (click)="openCategory(null)">Racine</button>
+            @for (crumb of breadcrumb(); track crumb.id; let depth = $index) {
+              <span>/</span><button type="button" class="link" (click)="openCategory(crumb, depth)">{{ crumb.name }}</button>
+            }
+          </nav>
+          @if (tree(); as listing) {
+            <ul class="tree">
+              @for (category of listing.categories; track category.id) {
+                <li><button type="button" class="link" (click)="openCategory(category)">📁 {{ category.name }}</button></li>
+              }
+              @for (workflow of listing.workflows; track workflow.id) {
+                <li>⚙ {{ workflow.name }}
+                  <button mat-button type="button" (click)="choose(workflow.id)" [disabled]="introspecting()">Choisir</button></li>
+              }
+              @if (!listing.categories.length && !listing.workflows.length) { <li class="muted">Catégorie vide.</li> }
+            </ul>
+          }
+        }
+      }
+      @if (searching()) { <p role="status" class="small">Interrogation de vRO…</p> }
+      @if (introspecting()) { <p role="status" class="small">Analyse de la définition vRO (paramètres, présentation, formulaire)…</p> }
+      <app-error-panel [error]="pickError()" />
+      @if (!isNew()) { <button mat-button type="button" (click)="picking.set(false)">Annuler le changement de cible</button> }
+    </section>
+  }
+
+  @if (line(); as l) {
+    @if (!picking()) {
+      <section class="card">
+        <div class="toolbar-row">
+          <h2 class="grow">{{ isNew() ? '2. ' : '' }}Ligne d’exécution</h2>
+          <button mat-button type="button" (click)="picking.set(true)">Changer de cible</button>
+        </div>
+        <div class="grid-2">
+          <label class="field"><span class="required">Nom affiché</span>
+            <input [value]="l.name" (input)="patchLine({ name: $any($event.target).value })"></label>
+          <div class="field"><span>Cible vRO</span>
+            <div class="small">{{ l.kind === 'workflow' ? 'Workflow' : 'Action' }} – {{ l.target_path ? l.target_path + ' / ' : '' }}{{ l.target_name }}</div>
+            <div class="mono small muted">{{ l.target_id }}</div></div>
+          <label class="field span-2"><span>Description</span>
+            <textarea [value]="l.description" (input)="patchLine({ description: $any($event.target).value })"></textarea></label>
+          <label class="check"><input type="checkbox" [checked]="l.enabled" (change)="patchLine({ enabled: $any($event.target).checked })">
+            Publiée (visible et exécutable en mode anonyme)</label>
+          @if (l.kind === 'workflow') {
+            <label class="check"><input type="checkbox" [checked]="l.show_system_logs"
+              (change)="patchLine({ show_system_logs: $any($event.target).checked })"> Afficher aussi les journaux système vRO</label>
+          }
+        </div>
+        @if (warnings().length) {
+          <div class="alert warn"><strong>Points à vérifier</strong>
+            <ul>@for (warning of warnings(); track $index) { <li>{{ warning }}</li> }</ul></div>
+        }
+      </section>
+
+      <section class="card">
+        <h2>Entrées ({{ l.inputs.length }})</h2>
+        @for (field of l.inputs; track field.name; let i = $index) {
+          <details class="input-card">
+            <summary>
+              <strong>{{ field.label || field.name }}</strong>
+              <span class="mono small muted">{{ field.name }} : {{ field.type }}</span>
+              @if (field.required) { <span class="chip">obligatoire</span> }
+              @if (field.source.kind !== 'free') { <span class="chip ok">{{ field.source.kind }}</span> }
+              @if (!typeOf(field).supported) { <span class="chip warn">type non reconnu</span> }
+            </summary>
+            <div class="grid-2">
+              <label class="field"><span>Libellé</span>
+                <input [value]="field.label" (input)="patchInput(i, { label: $any($event.target).value })"></label>
+              <label class="field"><span>Groupe <small>(section du formulaire)</small></span>
+                <input [value]="field.group ?? ''" (input)="patchInput(i, { group: $any($event.target).value || null })"></label>
+              <label class="field span-2"><span>Aide affichée</span>
+                <textarea [value]="field.description" (input)="patchInput(i, { description: $any($event.target).value })"></textarea></label>
+              <label class="check"><input type="checkbox" [checked]="field.required"
+                (change)="patchInput(i, { required: $any($event.target).checked })"> Obligatoire</label>
+            </div>
+            <div class="field">
+              <span>Valeur par défaut</span>
+              @if (typeOf(field).widget === 'password') {
+                <small>Pas de valeur par défaut pour un secret (elle serait stockée en clair dans la configuration).</small>
+              } @else {
+                <app-value-editor [type]="typeOf(field)" [value]="field.default" (valueChange)="patchInput(i, { default: $event })" />
+                <div><button type="button" class="link small" (click)="patchInput(i, { default: null })">Effacer la valeur par défaut</button></div>
+              }
+            </div>
+            <label class="field"><span>Valeurs proposées</span>
+              <select (change)="setSourceKind(i, $any($event.target).value)">
+                @for (kind of sourceKinds; track kind.value) {
+                  <option [value]="kind.value" [selected]="kind.value === field.source.kind">{{ kind.label }}</option>
+                }
+              </select>
+            </label>
+            @switch (field.source.kind) {
+              @case ('list') {
+                <label class="field"><span>Valeurs <small>(une par ligne ; JSON accepté pour un objet)</small></span>
+                  <textarea class="mono" [value]="listText(field.source.values)"
+                    (change)="setListValues(i, $any($event.target).value)"></textarea></label>
+              }
+              @case ('action') {
+                <div class="source-box">
+                  <div class="small">Action :
+                    @if (field.source.action_id) { <span class="mono">{{ field.source.action_name || field.source.action_id }}</span> }
+                    @else { <span class="field-error">aucune action choisie</span> }
+                  </div>
+                  <form class="toolbar-row" (submit)="$event.preventDefault(); searchActions(field, actionQuery.value)">
+                    <input #actionQuery class="plain grow" type="search" placeholder="Chercher une action (nom ou module/nom)"
+                      aria-label="Chercher une action">
+                    <button mat-button type="submit">Chercher</button>
+                  </form>
+                  @if (actionResults()[field.name]; as found) {
+                    <ul class="picker">
+                      @for (item of found.items; track item.id) {
+                        <li><button type="button" class="link mono" (click)="chooseAction(i, item.id, item.fqn)">{{ item.fqn }}</button></li>
+                      } @empty { <li class="muted">Aucune action.</li> }
+                    </ul>
+                  }
+                  <span class="small"><strong>Paramètres de l’action</strong> – valeur littérale ou <span class="mono">$entrée</span>
+                    pour reprendre la saisie d’une autre entrée (la liste se recharge quand elle change).</span>
+                  @for (param of paramEntries(field); track $index; let p = $index) {
+                    <div class="kv-row">
+                      <input class="plain mono" [value]="param[0]" (change)="setParam(i, p, $any($event.target).value, param[1])" aria-label="Nom du paramètre">
+                      <input class="plain mono" [value]="param[1]" [attr.list]="'refs-' + i"
+                        (change)="setParam(i, p, param[0], $any($event.target).value)" aria-label="Valeur du paramètre">
+                      <button type="button" class="link" (click)="removeParam(i, param[0])" aria-label="Retirer le paramètre">✕</button>
+                    </div>
+                  }
+                  <datalist [id]="'refs-' + i">@for (ref of references(); track ref) { <option [value]="ref"></option> }</datalist>
+                  <div><button type="button" class="link small" (click)="addParam(i)">+ Ajouter un paramètre</button></div>
+                </div>
+              }
+              @case ('catalog') {
+                <div class="source-box grid-2">
+                  <label class="field"><span>Type d’objet vRO</span>
+                    <input class="mono" [value]="field.source.catalog_type ?? ''" [placeholder]="typeOf(field).sdk_type || typeOf(field).item?.sdk_type || 'VC:VirtualMachine'"
+                      (input)="patchSource(i, { catalog_type: $any($event.target).value || null })"></label>
+                  <label class="field"><span>Filtre sur le nom <small>(facultatif)</small></span>
+                    <input [value]="field.source.catalog_filter ?? ''" (input)="patchSource(i, { catalog_filter: $any($event.target).value || null })"></label>
+                  <div><button mat-button type="button" (click)="testCatalog(field)">Tester l’inventaire</button></div>
+                  @if (catalogPreview()[field.name]; as preview) {
+                    @if (!preview.error) {
+                      <p class="small span-2">{{ preview.items.length }} objet(s) :
+                        @for (item of preview.items.slice(0, 10); track $index) { <span class="chip">{{ item.label }}</span> }</p>
+                    }
+                  }
+                </div>
+              }
+            }
+            <app-error-panel [error]="catalogPreview()[field.name]?.error ?? null" />
+          </details>
+        } @empty {
+          <p class="muted">Aucune entrée.</p>
+        }
+      </section>
+
+      <section class="card">
+        <h2>Sorties ({{ l.outputs.length }})</h2>
+        @if (l.outputs.length) {
+          <table class="data">
+            <thead><tr><th>Nom</th><th>Type</th><th>Libellé</th></tr></thead>
+            <tbody>
+              @for (output of l.outputs; track output.name; let o = $index) {
+                <tr><td class="mono">{{ output.name }}</td><td class="mono small">{{ output.type }}</td>
+                  <td><input class="plain" [value]="output.label" (input)="patchOutput(o, { label: $any($event.target).value })"
+                    [attr.aria-label]="'Libellé de ' + output.name"></td></tr>
+              }
+            </tbody>
+          </table>
+        } @else { <p class="muted">Aucune sortie.</p> }
+      </section>
+
+      @if (comparison(); as c) {
+        <section class="card">
+          <h2>Comparaison avec la définition vRO actuelle</h2>
+          @if (!c.added.length && !c.removed.length && !c.type_changed.length) {
+            <p class="alert ok">Les entrées sont identiques à la définition vRO.</p>
+          } @else {
+            <ul>
+              @if (c.added.length) { <li>Nouvelles entrées : <span class="mono">{{ c.added.join(', ') }}</span></li> }
+              @if (c.removed.length) { <li>Entrées supprimées : <span class="mono">{{ c.removed.join(', ') }}</span></li> }
+              @if (c.type_changed.length) { <li>Type modifié : <span class="mono">{{ c.type_changed.join(', ') }}</span></li> }
+            </ul>
+            <button mat-flat-button type="button" (click)="applyComparison()">Appliquer la définition vRO (configuration conservée)</button>
+          }
+        </section>
+      }
+
+      <div class="card toolbar-row save-bar">
+        <button mat-flat-button type="button" (click)="save()" [disabled]="saving()">{{ saving() ? 'Enregistrement…' : 'Enregistrer' }}</button>
+        @if (!isNew()) {
+          <button mat-button type="button" (click)="compare()" [disabled]="comparing()">Comparer avec vRO</button>
+          <a mat-button [routerLink]="['/executions/run', l.id]">Exécuter</a>
+        }
+        <a mat-button routerLink="/admin/lines">Fermer</a>
+        @if (saved()) { <span class="chip ok" role="status">{{ saved() }}</span> }
+      </div>
+      <app-error-panel [error]="saveError()" />
+    }
+  }
+</main>

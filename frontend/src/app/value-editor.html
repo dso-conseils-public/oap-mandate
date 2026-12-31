@@ -1,0 +1,136 @@
+@let t = type();
+@if (useOptions()) {
+  @let opts = options()!;
+  @if (opts.kind === 'catalog') {
+    <form class="toolbar-row" (submit)="submitSearch($event, query.value)">
+      <input #query class="plain grow" type="search" placeholder="Rechercher dans l’inventaire vRO (nom)"
+        [value]="opts.query" aria-label="Rechercher dans l’inventaire vRO">
+      <button type="submit" class="link">Rechercher</button>
+    </form>
+  }
+  @if (t.is_array) {
+    <div class="checklist" role="group" [attr.aria-label]="'Valeurs de ' + t.raw">
+      @for (item of opts.items; track $index) {
+        <label class="check">
+          <input type="checkbox" [checked]="isPicked(item)" (change)="togglePick(item, $any($event.target).checked)">
+          {{ item.label }}
+        </label>
+      } @empty {
+        <span class="muted small">Aucune valeur proposée.</span>
+      }
+    </div>
+  } @else {
+    <select class="plain" [id]="inputId()" (change)="pickIndex($any($event.target).value)">
+      <option value="" [selected]="!value()">— Choisir —</option>
+      @for (item of opts.items; track $index) {
+        <option [value]="$index" [selected]="isPicked(item)">{{ item.label }}</option>
+      }
+      @if (currentOutsideList()) {
+        <option value="current" selected>{{ currentLabel() }} (valeur actuelle)</option>
+      }
+    </select>
+  }
+  <div class="toolbar-row small meta">
+    @if (opts.loading) {
+      <span role="status">Chargement des valeurs…</span>
+    } @else if (opts.waiting_for.length) {
+      <span class="muted">Renseigner d’abord : {{ opts.waiting_for.join(', ') }}</span>
+    } @else if (opts.loaded) {
+      <span class="muted">{{ opts.items.length }} valeur(s){{ opts.complete ? '' : ' – liste tronquée, affiner la recherche' }}</span>
+    }
+    <button type="button" class="link" (click)="reload.emit()">↻ Recharger</button>
+    @if (t.widget === 'object') {
+      <button type="button" class="link" (click)="manual.set(true)">Saisir l’identifiant</button>
+    }
+  </div>
+  <app-error-panel [error]="opts.error" />
+} @else {
+  @if (options() && manual()) {
+    <button type="button" class="link small" (click)="manual.set(false)">← Choisir dans la liste</button>
+  }
+  @switch (t.widget) {
+    @case ('list') {
+      <div class="array">
+        @for (item of arrayValue(); track $index) {
+          <div class="array-item">
+            <app-value-editor [type]="t.item!" [value]="item" (valueChange)="setItem($index, $event)" />
+            <button type="button" class="link" (click)="removeItem($index)" [attr.aria-label]="'Retirer l’élément ' + ($index + 1)">✕</button>
+          </div>
+        } @empty {
+          <span class="muted small">Tableau vide.</span>
+        }
+        <div><button type="button" class="link" (click)="addItem()">+ Ajouter un élément</button></div>
+      </div>
+    }
+    @case ('textarea') {
+      <textarea class="plain" [id]="inputId()" [value]="text()" (input)="setText($any($event.target).value)"></textarea>
+    }
+    @case ('password') {
+      <input class="plain" type="password" autocomplete="new-password" [id]="inputId()" [value]="text()"
+        (input)="setText($any($event.target).value)">
+    }
+    @case ('number') {
+      <input class="plain" type="number" step="any" [id]="inputId()" [value]="text()"
+        (input)="setNumber($any($event.target).value)">
+    }
+    @case ('toggle') {
+      <label class="check">
+        <input type="checkbox" [id]="inputId()" [checked]="value() === true || value() === 'true'"
+          (change)="value.set($any($event.target).checked)">
+        {{ value() === true || value() === 'true' ? 'Oui' : 'Non' }}
+      </label>
+    }
+    @case ('datetime') {
+      <input class="plain" type="datetime-local" step="1" [id]="inputId()" [value]="localDate()"
+        (change)="setDate($any($event.target).value)">
+    }
+    @case ('keyvalue') {
+      <div class="array">
+        @for (row of rows(); track $index) {
+          <div class="kv-row">
+            <input class="plain" placeholder="Clé" [value]="row.key" (input)="setRow($index, 'key', $any($event.target).value)"
+              [attr.aria-label]="'Clé ' + ($index + 1)">
+            <input class="plain" placeholder="Valeur" [value]="row.value" (input)="setRow($index, 'value', $any($event.target).value)"
+              [attr.aria-label]="'Valeur ' + ($index + 1)">
+            <button type="button" class="link" (click)="removeRow($index)" [attr.aria-label]="'Retirer la ligne ' + ($index + 1)">✕</button>
+          </div>
+        }
+        <div><button type="button" class="link" (click)="addRow()">+ Ajouter une propriété</button></div>
+      </div>
+    }
+    @case ('object') {
+      <div class="grid-2">
+        <label class="field">
+          <span>Identifiant de l’objet <small class="mono">{{ t.sdk_type }}</small></span>
+          <input [id]="inputId()" [value]="objectField('id')" (input)="setObjectField('id', $any($event.target).value)">
+        </label>
+        <label class="field">
+          <span>Libellé <small>(facultatif)</small></span>
+          <input [value]="objectField('displayValue')" (input)="setObjectField('displayValue', $any($event.target).value)">
+        </label>
+      </div>
+    }
+    @case ('composite') {
+      <div class="composite" role="group" [attr.aria-label]="t.composite_name || t.raw">
+        @for (field of t.fields; track field.name) {
+          <div class="field">
+            <span>{{ field.name }} <small class="mono">{{ field.type.raw }}</small></span>
+            <app-value-editor [type]="field.type" [value]="compositeField(field.name)"
+              (valueChange)="setCompositeField(field.name, $event)" />
+          </div>
+        }
+      </div>
+    }
+    @case ('file') {
+      <input type="file" [id]="inputId()" (change)="readFile($any($event.target).files)">
+      @if (value()?.name) { <span class="small muted">{{ value().name }} ({{ value().mimeType }})</span> }
+      @if (fileError()) { <span class="field-error">{{ fileError() }}</span> }
+    }
+    @case ('none') {
+      <span class="muted small">Aucune valeur attendue.</span>
+    }
+    @default {
+      <input class="plain" type="text" [id]="inputId()" [value]="text()" (input)="setText($any($event.target).value)">
+    }
+  }
+}
