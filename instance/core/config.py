@@ -24,7 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULTS_FILE = PROJECT_ROOT / "config" / "settings.yaml"
 OVERRIDE_FILE = PROJECT_ROOT / "config" / "settings.override.yaml"
 PROJECT_NAME = "OAP-MANDATE"
-VERSION = "0.3.0"
+VERSION = "1.0.0"
 
 ENV_REFERENCE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
 # Clé de réglage -> variable(s) d'environnement référencée(s) dans les fichiers, pour les messages d'aide.
